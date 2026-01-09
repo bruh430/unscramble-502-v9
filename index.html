@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BAYBARS STUDIO</title>
+<style>
+body{
+  margin:0;
+  background:#000;
+  color:#0f0;
+  font-family: monospace;
+  text-align:center;
+}
+canvas{
+  border:4px solid #0f0;
+  background:#111;
+  image-rendering: pixelated;
+}
+input,button{
+  font-size:22px;
+  margin:4px;
+}
+.panel{
+  border:3px solid #0f0;
+  padding:10px;
+  margin:8px;
+}
+#winScreen{
+  position:fixed;
+  inset:0;
+  background:#000;
+  display:none;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  z-index:999;
+}
+#winScreen h1{font-size:64px;}
+#winScreen h2{font-size:40px;}
+#confetti{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:1000;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧟 BAYBARS STUDIO</h1>
+<h3>this is soooooo good 😎</h3>
+
+<div class="panel">
+<h2>🧑‍🏫 Teacher Panel</h2>
+⏱ Time <input id="timeInput" type="number" value="10">
+⚡ Spawn <input id="spawnInput" type="number" step="0.2" value="1"><br><br>
+🟥 Team A <input id="teamAName" value="RED">
+🟦 Team B <input id="teamBName" value="BLUE"><br><br>
+🟥 Add A <input id="addA"><button onclick="addWord('A')">+</button>
+🟦 Add B <input id="addB"><button onclick="addWord('B')">+</button><br><br>
+<button onclick="startGame()">▶ START</button>
+<button onclick="paused=!paused">⏸</button>
+<button onclick="document.documentElement.requestFullscreen()">⛶</button>
+</div>
+
+<h2 id="turnInfo"></h2>
+<h1 id="scrambled"></h1>
+
+<input id="inputA" placeholder="Team A">
+<input id="inputB" placeholder="Team B">
+
+<p>
+❤️ <span id="livesEl">3</span>
+| 🟥 <span id="scoreAEl">0</span>
+| 🟦 <span id="scoreBEl">0</span>
+| ⏱ <span id="timerEl">0</span>
+</p>
+
+<canvas id="game" width="960" height="300"></canvas>
+
+<div id="winScreen">
+  <h1 id="winTitle"></h1>
+  <h2 id="winScore"></h2>
+  <button onclick="location.reload()">🔄 Restart</button>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<script>
+/* ========= CONFETTI ========= */
+const confCanvas=document.getElementById("confetti");
+const cctx=confCanvas.getContext("2d");
+function resizeConfetti(){
+  confCanvas.width=innerWidth;
+  confCanvas.height=innerHeight;
+}
+resizeConfetti();
+addEventListener("resize",resizeConfetti);
+
+let confetti=[];
+function startConfetti(){
+  confetti=[];
+  for(let i=0;i<200;i++){
+    confetti.push({
+      x:Math.random()*confCanvas.width,
+      y:Math.random()*-confCanvas.height,
+      s:2+Math.random()*5,
+      c:`hsl(${Math.random()*360},100%,50%)`
+    });
+  }
+  requestAnimationFrame(confettiLoop);
+}
+function confettiLoop(){
+  cctx.clearRect(0,0,confCanvas.width,confCanvas.height);
+  confetti.forEach(p=>{
+    p.y+=p.s;
+    if(p.y>confCanvas.height)p.y=0;
+    cctx.fillStyle=p.c;
+    cctx.fillRect(p.x,p.y,6,6);
+  });
+  if(winScreen.style.display==="flex"){
+    requestAnimationFrame(confettiLoop);
+  }
+}
+
+/* ========= GAME ========= */
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let lives=3, scoreA=0, scoreB=0;
+let team="A", timer=0;
+let running=false, paused=false;
+let spawnTimer=0, spawnInterval=1;
+let usedWords=new Set();
+
+const wordsA=["cat","dog","book","pen","car","tree"];
+const wordsB=["sun","moon","star","bag","cup","bed"];
+let poolA=[], poolB=[], currentWord="";
+
+function scramble(w){
+  let s="";
+  do{s=w.split('').sort(()=>Math.random()-0.5).join('');}while(s===w);
+  return s;
+}
+
+function addWord(t){
+  let input=t==="A"?addA:addB;
+  let val=input.value.trim().toLowerCase();
+  if(!val||usedWords.has(val))return;
+  (t==="A"?wordsA:wordsB).push(val);
+  input.value="";
+}
+
+function nextWord(){
+  let pool=team==="A"?poolA:poolB;
+  if(pool.length===0){
+    pool=team==="A"
+      ? poolA=wordsA.filter(w=>!usedWords.has(w))
+      : poolB=wordsB.filter(w=>!usedWords.has(w));
+  }
+  if(pool.length===0){endGame();return;}
+  currentWord=pool.splice(Math.random()*pool.length|0,1)[0];
+  usedWords.add(currentWord);
+  scrambled.innerText="🔀 "+scramble(currentWord);
+  timer=+timeInput.value;
+}
+
+function endGame(){
+  running=false;
+  winScreen.style.display="flex";
+  startConfetti();
+  if(scoreA>scoreB) winTitle.innerText=teamAName.value+" WINS 🏆";
+  else if(scoreB>scoreA) winTitle.innerText=teamBName.value+" WINS 🏆";
+  else winTitle.innerText="DRAW 🤝";
+  winScore.innerText=`${scoreA} - ${scoreB}`;
+}
+
+inputA.onkeydown=e=>{if(e.key==="Enter")check(inputA.value,"A");};
+inputB.onkeydown=e=>{if(e.key==="Enter")check(inputB.value,"B");};
+
+function check(val,t){
+  if(t!==team)return;
+  if(val.toLowerCase()===currentWord){
+    team==="A"?scoreA++:scoreB++;
+  }
+  team=team==="A"?"B":"A";
+  inputA.value=inputB.value="";
+  nextWord();
+}
+
+class Zombie{
+  constructor(){this.x=960;this.y=180;this.speed=120;}
+  update(dt){
+    this.x-=this.speed*dt;
+    if(this.x<100){lives--;this.x=960;}
+  }
+  draw(){ctx.fillRect(this.x,this.y,40,40);}
+}
+let zombies=[];
+
+function loop(){
+  if(!running)return;
+  if(!paused){
+    spawnTimer+=0.016;
+    timer-=0.016;
+    if(spawnTimer>spawnInterval){zombies.push(new Zombie());spawnTimer=0;}
+    zombies.forEach(z=>z.update(0.016));
+    if(timer<=0){team=team==="A"?"B":"A";nextWord();}
+    if(lives<=0)endGame();
+  }
+
+  ctx.clearRect(0,0,960,300);
+  ctx.fillStyle="#0f0";
+  ctx.fillRect(60,180,50,50);
+  zombies.forEach(z=>z.draw());
+
+  livesEl.innerText=lives;
+  scoreAEl.innerText=scoreA;
+  scoreBEl.innerText=scoreB;
+  timerEl.innerText=Math.ceil(timer);
+  turnInfo.innerText="TURN: "+(team==="A"?teamAName.value:teamBName.value);
+
+  requestAnimationFrame(loop);
+}
+
+function startGame(){
+  usedWords.clear();
+  poolA=[...wordsA];
+  poolB=[...wordsB];
+  lives=3; scoreA=0; scoreB=0;
+  spawnInterval=+spawnInput.value;
+  team="A";
+  running=true;
+  nextWord();
+  requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
